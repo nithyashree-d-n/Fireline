@@ -19,6 +19,88 @@ const PRIORITY_COUNTRIES = [
 
 const YLORRD_RAMP = ['#ffffcc', '#fed976', '#feb24c', '#fd8d3c', '#f03b20', '#bd0026', '#67001f'];
 
+// Themed searchable dropdown that works cleanly on mobile without native OS picker popups
+function SearchableSelect({ id, value, options, onChange, placeholder = 'Search...', className = '', searchable = true }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const wrapperRef = useRef(null);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (open) {
+      setQuery('');
+      if (searchable) {
+        setTimeout(() => inputRef.current?.focus(), 40);
+      }
+    }
+  }, [open, searchable]);
+
+  const selectedOption = options.find(o => String(o.value) === String(value));
+  const filtered = searchable && query.trim()
+    ? options.filter(o => o.label.toLowerCase().includes(query.trim().toLowerCase()))
+    : options;
+
+  return (
+    <div ref={wrapperRef} className={`searchable-select ${className}`}>
+      <button
+        id={id}
+        type="button"
+        className="searchable-select-trigger"
+        onClick={() => setOpen(prev => !prev)}
+        aria-expanded={open}
+      >
+        <span className="searchable-select-label">{selectedOption ? selectedOption.label : placeholder}</span>
+        <span className="searchable-select-caret">{open ? '▲' : '▼'}</span>
+      </button>
+      {open && (
+        <div className="searchable-select-popover">
+          {searchable && (
+            <input
+              ref={inputRef}
+              type="text"
+              className="searchable-select-input"
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              placeholder={placeholder}
+            />
+          )}
+          <div className="searchable-select-list">
+            {filtered.length > 0 ? filtered.map(opt => (
+              <button
+                key={opt.value}
+                type="button"
+                className={`searchable-select-option ${String(opt.value) === String(value) ? 'active' : ''}`}
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+              >
+                {opt.label}
+              </button>
+            )) : (
+              <div className="searchable-select-empty">No matching results</div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Reverse geocoding helper using OpenStreetMap Nominatim with local memory caching
 const geoCache = new Map();
 async function fetchLocationName(lat, lon, fallbackCountry = '') {
@@ -552,7 +634,24 @@ function App() {
       }
     });
 
-    map.on('click', 'fire-dots', (e) => {
+    // Larger invisible touch-target layer so mobile users can easily tap fire dots
+    map.addLayer({
+      id: 'fire-dots-hit',
+      type: 'circle',
+      source: 'fires',
+      paint: {
+        'circle-radius': [
+          'interpolate', ['linear'], ['zoom'],
+          2, 12,
+          6, 16,
+          10, 22
+        ],
+        'circle-color': '#000000',
+        'circle-opacity': 0
+      }
+    });
+
+    map.on('click', 'fire-dots-hit', (e) => {
       const p = e.features?.[0]?.properties;
       if (!p) return;
 
@@ -607,8 +706,8 @@ function App() {
       activePopupRef.current = popup;
     });
 
-    map.on('mouseenter', 'fire-dots', () => { map.getCanvas().style.cursor = 'pointer'; });
-    map.on('mouseleave', 'fire-dots', () => { map.getCanvas().style.cursor = ''; });
+    map.on('mouseenter', 'fire-dots-hit', () => { map.getCanvas().style.cursor = 'pointer'; });
+    map.on('mouseleave', 'fire-dots-hit', () => { map.getCanvas().style.cursor = ''; });
   };
 
   // Initialize Regional Second MapLibre Instance
@@ -1697,16 +1796,14 @@ function App() {
 
           <div className="global-country-dropdown">
             <label htmlFor="country-select">All 200 Countries:</label>
-            <select
+            <SearchableSelect
               id="country-select"
               className="country-select-dropdown"
               value={selectedCountryCode}
-              onChange={e => handleCountrySelect(e.target.value)}
-            >
-              {allCountryList.map(c => (
-                <option key={c.code} value={c.code}>{c.name}</option>
-              ))}
-            </select>
+              onChange={handleCountrySelect}
+              placeholder="Type country name..."
+              options={allCountryList.map(c => ({ value: c.code, label: c.name }))}
+            />
           </div>
         </div>
 
@@ -1830,33 +1927,35 @@ function App() {
 
             <div className="map-controls-right">
               {/* Year Filter Dropdown */}
-              <select
+              <SearchableSelect
                 className="filter-pill-select"
+                searchable={false}
                 value={selectedYear}
-                onChange={e => setSelectedYear(e.target.value)}
-              >
-                <option value="ALL">All Years (2018–2025)</option>
-                <option value="2025">2025 Only</option>
-                <option value="2024">2024 Only</option>
-                <option value="2023">2023 Only</option>
-                <option value="2022">2022 Only</option>
-                <option value="2021">2021 Only</option>
-                <option value="2020">2020 Only</option>
-                <option value="2019">2019 Only</option>
-                <option value="2018">2018 Only</option>
-              </select>
+                onChange={setSelectedYear}
+                options={[
+                  { value: 'ALL', label: 'All Years (2018–2025)' },
+                  { value: '2025', label: '2025 Only' },
+                  { value: '2024', label: '2024 Only' },
+                  { value: '2023', label: '2023 Only' },
+                  { value: '2022', label: '2022 Only' },
+                  { value: '2021', label: '2021 Only' },
+                  { value: '2020', label: '2020 Only' },
+                  { value: '2019', label: '2019 Only' },
+                  { value: '2018', label: '2018 Only' }
+                ]}
+              />
 
               {/* Month Filter Dropdown */}
-              <select
+              <SearchableSelect
                 className="filter-pill-select"
+                searchable={false}
                 value={selectedMonth}
-                onChange={e => setSelectedMonth(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
-              >
-                <option value="ALL">All Months</option>
-                {MONTH_NAMES.map((m, i) => (
-                  <option key={m} value={i + 1}>{m}</option>
-                ))}
-              </select>
+                onChange={val => setSelectedMonth(val === 'ALL' ? 'ALL' : Number(val))}
+                options={[
+                  { value: 'ALL', label: 'All Months' },
+                  ...MONTH_NAMES.map((m, i) => ({ value: i + 1, label: m }))
+                ]}
+              />
 
               {/* Sensor Toggle */}
               <div className="sensor-toggle-group">
@@ -2143,32 +2242,28 @@ function App() {
             {/* Country Selector */}
             <div className="filter-control-item">
               <label htmlFor="reg-country">Country:</label>
-              <select
+              <SearchableSelect
                 id="reg-country"
                 value={selectedCountryCode}
-                onChange={e => handleCountrySelect(e.target.value)}
-              >
-                {allCountryList.map(c => (
-                  <option key={c.code} value={c.code}>{c.name}</option>
-                ))}
-              </select>
+                onChange={handleCountrySelect}
+                placeholder="Type country name..."
+                options={allCountryList.map(c => ({ value: c.code, label: c.name }))}
+              />
             </div>
 
             {/* State / Province Selector */}
             <div className="filter-control-item" style={{ minWidth: '220px' }}>
               <label htmlFor="reg-state">State / Province / Region:</label>
-              <select
+              <SearchableSelect
                 id="reg-state"
                 value={selectedStateCode}
-                onChange={e => handleStateSelect(e.target.value)}
-              >
-                <option value="ALL">All States / Whole Country</option>
-                {availableStates.map(s => (
-                  <option key={s.code || s.name} value={s.code || s.name}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+                onChange={handleStateSelect}
+                placeholder="Type state or region..."
+                options={[
+                  { value: 'ALL', label: 'All States / Whole Country' },
+                  ...availableStates.map(s => ({ value: s.code || s.name, label: s.name }))
+                ]}
+              />
             </div>
 
             {/* From Timeframe Dropdown (Year & Month Scrollable) */}
