@@ -504,12 +504,27 @@ function App() {
     }));
     const maxSpark = Math.max(1, ...sparklineData.map(s => s.count));
 
-    // Trajectory: compare latest active year in range to prior year
-    const activeYearsWithData = availableYears.filter(yr => (yearCounts[yr] || 0) > 0);
-    const latestYr = activeYearsWithData.length > 0 ? activeYearsWithData[activeYearsWithData.length - 1] : '2025';
-    const priorYr = String(Number(latestYr) - 1);
-    const curVol = yearCounts[latestYr] || 0;
-    const baselineVol = yearCounts[priorYr] || 0;
+    // Trajectory: adapt dynamically to the user's selected regional timeframe (regStartIdx..regEndIdx)
+    const startYrNum = 2018 + Math.floor(regStartIdx / 12);
+    const endYrNum = 2018 + Math.floor(regEndIdx / 12);
+    const startMoNum = (regStartIdx % 12) + 1;
+    const endMoNum = (regEndIdx % 12) + 1;
+
+    let latestYr = String(endYrNum);
+    let priorYr = startYrNum !== endYrNum ? String(startYrNum) : String(Math.max(2018, endYrNum - 1));
+    let curVol = 0;
+    let baselineVol = 0;
+
+    if (startYrNum !== endYrNum) {
+      curVol = yearCounts[latestYr] || 0;
+      baselineVol = yearCounts[priorYr] || 0;
+    } else {
+      curVol = totalCount;
+      baselineVol = regionalAllYearsHotspots.filter(h =>
+        Number(h.yr) === Number(priorYr) && Number(h.mo) >= startMoNum && Number(h.mo) <= endMoNum
+      ).length;
+    }
+
     const baselineLabel = `vs ${priorYr}`;
     const diff = curVol - baselineVol;
     const yoyPercent = baselineVol > 0 ? ((diff / baselineVol) * 100).toFixed(1) : 0;
@@ -551,7 +566,7 @@ function App() {
       sparklineData,
       maxSpark
     };
-  }, [regionalVisibleHotspots, currentStateObj, countryData, selectedSensor]);
+  }, [regionalVisibleHotspots, currentStateObj, countryData, selectedSensor, regStartIdx, regEndIdx]);
 
   // Color generator for Thermal Heat (YlOrRd)
   const getCellColor = (count) => {
@@ -2575,17 +2590,34 @@ function App() {
                       ? `${(s.count / 1000).toFixed(0)}k` 
                       : s.count.toLocaleString();
 
+                  const yrNum = Number(s.year);
+                  const selStartYr = 2018 + Math.floor(regStartIdx / 12);
+                  const selEndYr = 2018 + Math.floor(regEndIdx / 12);
+                  const isInSelectedRange = yrNum >= selStartYr && yrNum <= selEndYr;
+
                   return (
                     <div
                       key={s.year}
-                      className="spark-bar-col"
-                      title={`${s.year}: ${s.count.toLocaleString()} regional fires`}
+                      className={`spark-bar-col ${isInSelectedRange ? 'active-year' : ''}`}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => {
+                        const baseIdx = (yrNum - 2018) * 12;
+                        setRegStartIdx(baseIdx);
+                        setRegEndIdx(baseIdx + 11);
+                      }}
+                      title={`Click to filter ${s.year} (${s.count.toLocaleString()} regional fires)`}
                     >
                       <span className="spark-bar-val">{formattedCount}</span>
                       <div className="spark-bar-track">
-                        <div className="spark-bar-fill" style={{ height: `${hPct}%`, background: 'var(--accent-gold)' }} />
+                        <div
+                          className="spark-bar-fill"
+                          style={{
+                            height: `${hPct}%`,
+                            background: isInSelectedRange ? 'var(--primary-green)' : 'var(--accent-gold)'
+                          }}
+                        />
                       </div>
-                      <span className="spark-bar-lbl">{s.year}</span>
+                      <span className="spark-bar-lbl" style={{ fontWeight: isInSelectedRange ? 700 : 400 }}>{s.year}</span>
                     </div>
                   );
                 })}
