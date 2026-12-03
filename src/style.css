@@ -1716,6 +1716,18 @@ button {
   min-width: 170px;
 }
 
+.searchable-select.country-select-dropdown,
+.searchable-select.filter-pill-select {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.searchable-select.filter-pill-select {
+  width: auto;
+  min-width: 135px;
+  flex: 0 0 auto;
+}
 .searchable-select-trigger {
   width: 100%;
   display: flex;
