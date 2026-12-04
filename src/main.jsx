@@ -764,7 +764,15 @@ function App() {
 
     regionalMapInstance.current = regMap;
 
+    const regResizeObserver = new ResizeObserver(() => {
+      regMap.resize();
+    });
+    if (regionalMapContainer.current) {
+      regResizeObserver.observe(regionalMapContainer.current);
+    }
+
     return () => {
+      regResizeObserver.disconnect();
       regMap.remove();
       regionalMapInstance.current = null;
     };
@@ -855,7 +863,15 @@ function App() {
 
     mapInstance.current = map;
 
+    const mainResizeObserver = new ResizeObserver(() => {
+      map.resize();
+    });
+    if (mapContainer.current) {
+      mainResizeObserver.observe(mapContainer.current);
+    }
+
     return () => {
+      mainResizeObserver.disconnect();
       map.remove();
       mapInstance.current = null;
     };
