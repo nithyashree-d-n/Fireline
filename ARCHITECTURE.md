@@ -11,7 +11,7 @@ Fireline is designed for fast, client-side exploratory analysis of global wildfi
 A central design requirement is complete decoupling between national-level monitoring and regional deep-dive exploration:
 
 ### Upper Map: National Exploration Hub
-- **Scope**: Entire country boundary for selected nation (200+ countries).
+- **Scope**: Entire country boundary for selected nation (200 countries/territories).
 - **Controls**:
   - Year filter (2018 through 2025 or All Years).
   - Month filter (January to December or All Months).
@@ -58,7 +58,6 @@ The reporting module generates an official, printable two-section PDF incident r
 
 - **Section 2: Regional Subdivision & Custom Timeframe Deep-Dive**:
   - Target subdivision KPI strip and custom timeframe metrics.
-  - Regional Satellite Map Snapshot captured directly from the regional canvas with transparency verification.
   - Hottest Regional Wildfires table with dates, coordinates, heat output (MW), and sensor instruments.
   - Regional Operational Guidance briefing box styled in clean theme colors.
   - Regional Seasonal Burning Pattern, Multi-Year Sparkline, and Energy Tiers cards.
@@ -67,7 +66,7 @@ The reporting module generates an official, printable two-section PDF incident r
 
 ## 5. Map Rendering & Color Palette
 
-- **Engine**: MapLibre GL JS with WebGL acceleration.
+- **Engine**: MapLibre GL JS 6 with WebGL acceleration and `ResizeObserver` canvas sync.
 - **Basemaps**: CartoDB Positron (light mode) and CartoDB Dark Matter (dark mode).
 - **Color Coding**: Strictly adheres to the physical combustion thermal spectrum:
   - Pale Lemon Yellow: Low intensity (<25 MW)

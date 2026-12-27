@@ -127,8 +127,10 @@ def main() -> None:
             r.scan,r.track,g.source_count,g.sensors_seen FROM ranked r
             JOIN grouped g USING(cell_id,acq_date) WHERE r.rank=1""")
 
-    db.execute("COPY (SELECT * FROM harmonized_daily ORDER BY acq_date, cell_id) TO ? (HEADER, DELIMITER ',')", [str(args.output / "harmonized_hotspots.csv")])
-    db.execute("COPY (SELECT * FROM harmonized_daily ORDER BY acq_date, cell_id) TO ? (FORMAT PARQUET)", [str(args.output / "harmonized_hotspots.parquet")])
+    csv_out = quote_path(args.output / "harmonized_hotspots.csv")
+    parquet_out = quote_path(args.output / "harmonized_hotspots.parquet")
+    db.execute(f"COPY (SELECT * FROM harmonized_daily ORDER BY acq_date, cell_id) TO '{csv_out}' (HEADER, DELIMITER ',')")
+    db.execute(f"COPY (SELECT * FROM harmonized_daily ORDER BY acq_date, cell_id) TO '{parquet_out}' (FORMAT PARQUET)")
     monthly = db.execute("SELECT year(acq_date) AS yr, month(acq_date) AS mo, count(*) AS cnt, CAST(sum(hfai) AS DOUBLE) AS hfai, CAST(sum(calibrated_frp) AS DOUBLE) AS frp FROM harmonized_daily GROUP BY 1,2 ORDER BY 1,2").fetchall()
     monthly_rows = [dict(zip(("year", "month", "count", "hfai", "frp"), row)) for row in monthly]
     for row in monthly_rows:

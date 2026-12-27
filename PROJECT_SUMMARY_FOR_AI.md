@@ -32,11 +32,12 @@ Fireline is an open-source, satellite-driven wildfire intelligence platform crea
 ---
 
 ## 4. Key Files Included in This Package
-- `src/main.jsx`: The complete React 18 application containing MapLibre GL map setup, state management, calculation engines, and HTML/PDF export generator.
+- `src/main.jsx`: The complete React 19 application containing dual MapLibre GL maps, state management, analytics engines, comparison drawer, and CSV/PDF export generator.
 - `src/style.css`: Clean responsive theme styling with support for both dark and light modes.
 - `pipeline/harmonize.py`: Python DuckDB pipeline script for streaming and harmonizing raw NASA FIRMS CSV archives.
 - `public/country_subdivisions.json`: Complete territorial bounding boxes and state administrative polygons.
 - `public/analytics_data.json`: Pre-computed national aggregate metrics.
-- `public/sample_global_country_analytics.json`: Sampled lightweight dataset preserving full statistical structures, annual totals, and subdivision metrics for all 200+ countries.
+- `public/global_country_analytics.json`: Pre-aggregated dataset covering 200 countries, 8 years (2018-2025), calendar matrices, annual intensity tiers, and 663,198 mapped hotspot detections.
+- `public/multi_country_fires.json` and `public/multi_year_analytics.json`: Supporting summary datasets.
 - `README.md`, `ARCHITECTURE.md`, `DATA_PROCESSING.md`, `SUBMISSION.md`: Full architectural, data processing, and competition documentation.
 - `Fireline_Project_Demonstration_NASA_Space_Apps.pptx`: The 7-slide presentation in professional light mode (>=16pt font size).

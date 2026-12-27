@@ -101,6 +101,35 @@ function SearchableSelect({ id, value, options, onChange, placeholder = 'Search.
   );
 }
 
+// Format coordinates with proper hemisphere suffixes (N/S, E/W)
+function formatCoord(lat, lon, decimals = 2) {
+  const latNum = Number(lat);
+  const lonNum = Number(lon);
+  if (!Number.isFinite(latNum) || !Number.isFinite(lonNum)) return 'N/A';
+  const latDir = latNum >= 0 ? 'N' : 'S';
+  const lonDir = lonNum >= 0 ? 'E' : 'W';
+  return `${Math.abs(latNum).toFixed(decimals)}°${latDir}, ${Math.abs(lonNum).toFixed(decimals)}°${lonDir}`;
+}
+
+// Escape CSV fields containing quotes, commas, or newlines
+function escapeCSVField(value) {
+  const str = String(value ?? '');
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+// Escape text inserted into generated HTML report strings
+function escapeHTML(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 // Reverse geocoding helper using OpenStreetMap Nominatim with local memory caching
 const geoCache = new Map();
 async function fetchLocationName(lat, lon, fallbackCountry = '') {
@@ -108,9 +137,7 @@ async function fetchLocationName(lat, lon, fallbackCountry = '') {
   if (geoCache.has(key)) return geoCache.get(key);
 
   try {
-    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`, {
-      headers: { 'User-Agent': 'FirelineNasaHarmonizationApp/1.0' }
-    });
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`);
     if (res.ok) {
       const data = await res.json();
       const addr = data.address || {};
@@ -606,10 +633,16 @@ function App() {
     setTimeout(() => setToastMessage(''), 3500);
   };
 
-  // Keep a stable ref to handlePinFire for popup DOM event listener
+  // Keep stable refs for map callbacks and style reloads to avoid stale closures
   const handlePinFireRef = useRef(handlePinFire);
+  const countryNameRef = useRef(countryData.name);
+  const visibleHotspotsRef = useRef(visibleHotspots);
+  const regionalVisibleHotspotsRef = useRef(regionalVisibleHotspots);
   useEffect(() => {
     handlePinFireRef.current = handlePinFire;
+    countryNameRef.current = countryData.name;
+    visibleHotspotsRef.current = visibleHotspots;
+    regionalVisibleHotspotsRef.current = regionalVisibleHotspots;
   });
 
   // Current active popup ref to close on selection
@@ -676,7 +709,7 @@ function App() {
         lat: Number(p.lat),
         lon: Number(p.lon),
         sensor: p.sensor,
-        country: countryData.name
+        country: countryNameRef.current
       };
 
       if (activePopupRef.current) {
@@ -753,7 +786,7 @@ function App() {
       if (regMap.getSource('fires')) {
         regMap.getSource('fires').setData({
           type: 'FeatureCollection',
-          features: regionalVisibleHotspots.map(h => ({
+          features: regionalVisibleHotspotsRef.current.map(h => ({
             type: 'Feature',
             geometry: { type: 'Point', coordinates: [h.lon, h.lat] },
             properties: { date: h.date, frp: h.frp, sensor: h.sensor, lat: h.lat, lon: h.lon }
@@ -793,7 +826,7 @@ function App() {
       if (regMap.getSource('fires')) {
         regMap.getSource('fires').setData({
           type: 'FeatureCollection',
-          features: regionalVisibleHotspots.map(h => ({
+          features: regionalVisibleHotspotsRef.current.map(h => ({
             type: 'Feature',
             geometry: { type: 'Point', coordinates: [h.lon, h.lat] },
             properties: { date: h.date, frp: h.frp, sensor: h.sensor, lat: h.lat, lon: h.lon }
@@ -852,7 +885,7 @@ function App() {
       if (map.getSource('fires')) {
         map.getSource('fires').setData({
           type: 'FeatureCollection',
-          features: visibleHotspots.map(h => ({
+          features: visibleHotspotsRef.current.map(h => ({
             type: 'Feature',
             geometry: { type: 'Point', coordinates: [h.lon, h.lat] },
             properties: { date: h.date, frp: h.frp, sensor: h.sensor, lat: h.lat, lon: h.lon }
@@ -892,7 +925,7 @@ function App() {
       if (map.getSource('fires')) {
         map.getSource('fires').setData({
           type: 'FeatureCollection',
-          features: visibleHotspots.map(h => ({
+          features: visibleHotspotsRef.current.map(h => ({
             type: 'Feature',
             geometry: { type: 'Point', coordinates: [h.lon, h.lat] },
             properties: { date: h.date, frp: h.frp, sensor: h.sensor, lat: h.lat, lon: h.lon }
@@ -987,18 +1020,20 @@ function App() {
 
   // Export CSV (isRegional=true exports regional dataset)
   const handleExportCSV = (isRegional = false) => {
-    const targetHotspots = isRegional ? regionalVisibleHotspots : visibleHotspots;
+    const regionalFlag = isRegional === true;
+    const targetHotspots = regionalFlag ? regionalVisibleHotspots : visibleHotspots;
     if (!targetHotspots.length) return;
     const header = ['Date', 'Year', 'Month', 'Latitude', 'Longitude', 'Fire_Radiative_Power_MW', 'Sensor'];
-    const rows = targetHotspots.map(h => [h.date, h.yr, h.mo, h.lat, h.lon, h.frp, h.sensor]);
+    const rows = targetHotspots.map(h => [h.date, h.yr, h.mo, h.lat, h.lon, h.frp, h.sensor].map(escapeCSVField));
     const csv = [header.join(','), ...rows.map(r => r.join(','))].join('\n');
 
-    const blob = new Blob([csv], { type: 'text/csv' });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    const regionName = isRegional && currentStateObj ? currentStateObj.name.replace(/\s+/g, '_') : selectedCountryCode;
-    a.download = `nasa_fireline_${regionName}_${selectedYear}_${selectedMonth}.csv`;
+    const regionName = regionalFlag && currentStateObj ? currentStateObj.name.replace(/\s+/g, '_') : selectedCountryCode;
+    const scopeLabel = regionalFlag ? regActiveTimelineLabel.replace(/[^a-zA-Z0-9]+/g, '_') : `${selectedYear}_${selectedMonth}`;
+    a.download = `nasa_fireline_${regionName}_${scopeLabel}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -1106,7 +1141,7 @@ function App() {
       </defs>
       <rect width="${width}" height="${height}" fill="#0f172a" />
       <rect width="${width}" height="${height}" fill="url(#grid_${uid})" />
-      <text x="12" y="16" fill="#94a3b8" font-size="8.5" font-family="monospace">BOUNDS: ${maxLat.toFixed(1)}N, ${minLon.toFixed(1)}E TO ${minLat.toFixed(1)}N, ${maxLon.toFixed(1)}E</text>
+      <text x="12" y="16" fill="#94a3b8" font-size="8.5" font-family="monospace">BOUNDS: ${escapeHTML(formatCoord(maxLat, minLon, 1))} TO ${escapeHTML(formatCoord(minLat, maxLon, 1))}</text>
       <text x="${width - 12}" y="16" fill="#f59e0b" font-size="9" font-weight="bold" font-family="sans-serif" text-anchor="end">SATELLITE THERMAL RADAR</text>
       ${circles}
       <text x="12" y="${height - 8}" fill="#cbd5e1" font-size="8.5" font-family="sans-serif">${baseHotspots.length} SATELLITE DETECTIONS</text>
@@ -1117,6 +1152,7 @@ function App() {
   // Export Printable PDF Incident Briefing Report
   // isRegionalReport=true includes Section 1 (National Summary) + Section 2 (Regional Subdivision & Date Range Intelligence)
   const handleExportPDF = (isRegionalReport = false) => {
+    const includeRegional = isRegionalReport === true;
     // Open window immediately on user gesture to avoid browser popup blockers
     let printWin = null;
     try {
@@ -1129,7 +1165,7 @@ function App() {
     }
 
     const buildReport = (capturedMapUrl) => {
-      const regionNameDisplay = isRegionalReport && currentStateObj
+      const regionNameDisplay = includeRegional && currentStateObj
         ? `${currentStateObj.name}, ${countryData.name}`
         : countryData.name;
       const yearLabel = selectedYear === 'ALL' ? 'All Recorded Years (2018–2025)' : `Year ${selectedYear}`;
@@ -1139,10 +1175,10 @@ function App() {
         ? `Subdivision: ${currentStateObj.name} · ${regTimeframeLabel}`
         : `National · ${regTimeframeLabel}`;
 
-      const totalCountryFires = (selectedYear === 'ALL'
+      const totalCountryFiresNum = selectedYear === 'ALL'
         ? (countryData.total_fires || 0)
-        : (countryData.annual_totals?.[selectedYear] || 0)
-      ).toLocaleString();
+        : (countryData.annual_totals?.[selectedYear] || 0);
+      const totalCountryFires = totalCountryFiresNum.toLocaleString();
 
       // Night share calculation
       const dayFires = countryData.daynight?.day || 1;
@@ -1158,7 +1194,7 @@ function App() {
             ${m.name}
           </td>
           <td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;text-align:right;font-family:monospace;font-weight:700;color:#0f172a;">${m.count.toLocaleString()}</td>
-          <td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;text-align:right;color:#64748b;font-size:9.5px;">${totalCountryFires !== '0' ? ((m.count / (selectedYear === 'ALL' ? countryData.total_fires : countryData.annual_totals?.[selectedYear])) * 100).toFixed(1) : 0}%</td>
+          <td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;text-align:right;color:#64748b;font-size:9.5px;">${totalCountryFiresNum > 0 ? ((m.count / totalCountryFiresNum) * 100).toFixed(1) : '0.0'}%</td>
         </tr>`
       ).join('');
 
@@ -1181,30 +1217,31 @@ function App() {
         </tr>`;
       }).join('');
 
-      // High Heat Hotspots Sample Table (Top 5 largest fires)
-      const severeHotspots = (countryData.hotspots || [])
-        .filter(h => (selectedYear === 'ALL' || String(h.yr) === selectedYear) && (selectedMonth === 'ALL' || Number(h.mo) === Number(selectedMonth)))
+      // High Heat Hotspots Sample Table (Top 5 largest fires matching active filters)
+      const severeHotspots = visibleHotspots
+        .slice()
+        .sort((a, b) => Number(b.frp) - Number(a.frp))
         .slice(0, 5)
         .map(h =>
           `<tr>
-            <td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;font-family:monospace;font-size:9.5px;">${h.date}</td>
-            <td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;font-family:monospace;font-size:9.5px;">${h.lat.toFixed(2)}°N, ${h.lon.toFixed(2)}°E</td>
+            <td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;font-family:monospace;font-size:9.5px;">${escapeHTML(h.date)}</td>
+            <td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;font-family:monospace;font-size:9.5px;">${formatCoord(h.lat, h.lon, 2)}</td>
             <td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;text-align:right;font-weight:700;color:#dc2626;font-family:monospace;">${h.frp} MW</td>
-            <td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;text-align:center;"><span style="background:#f1f5f9;padding:2px 5px;border-radius:3px;font-size:9px;">${h.sensor}</span></td>
+            <td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;text-align:center;"><span style="background:#f1f5f9;padding:2px 5px;border-radius:3px;font-size:9px;">${escapeHTML(h.sensor)}</span></td>
           </tr>`
         ).join('');
 
       // Regional Hotspots Sample Table (Top 6 hottest fires in selected state/date range)
       const regionalSevereHotspots = regionalVisibleHotspots
         .slice()
-        .sort((a, b) => b.frp - a.frp)
+        .sort((a, b) => Number(b.frp) - Number(a.frp))
         .slice(0, 6)
         .map(h =>
           `<tr>
-            <td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;font-family:monospace;font-size:9.5px;">${h.date}</td>
-            <td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;font-family:monospace;font-size:9.5px;">${h.lat.toFixed(3)}°N, ${h.lon.toFixed(3)}°E</td>
+            <td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;font-family:monospace;font-size:9.5px;">${escapeHTML(h.date)}</td>
+            <td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;font-family:monospace;font-size:9.5px;">${formatCoord(h.lat, h.lon, 3)}</td>
             <td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;text-align:right;font-weight:700;color:#dc2626;font-family:monospace;">${h.frp} MW</td>
-            <td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;text-align:center;"><span style="background:#f1f5f9;padding:2px 5px;border-radius:3px;font-size:9px;">${h.sensor}</span></td>
+            <td style="padding:5px 8px;border-bottom:1px solid #f1f5f9;text-align:center;"><span style="background:#f1f5f9;padding:2px 5px;border-radius:3px;font-size:9px;">${escapeHTML(h.sensor)}</span></td>
           </tr>`
         ).join('');
 
@@ -1249,7 +1286,7 @@ function App() {
       }).join('');
 
       // Regional Section HTML Block (Appended for Regional Export)
-      const regionalSectionHtml = isRegionalReport ? `
+      const regionalSectionHtml = includeRegional ? `
       <!-- PAGE BREAK & SECTION 2: REGIONAL & SUBDIVISION DEEP-DIVE -->
       <div style="page-break-before: always; margin-top: 24px; padding-top: 14px; border-top: 2px dashed #cbd5e1;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;background:#1e293b;color:#f8fafc;padding:9px 14px;border-radius:4px;">
@@ -1413,7 +1450,7 @@ function App() {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Fireline ${isRegionalReport ? 'Regional & National' : 'Summary'} Report - ${regionNameDisplay}</title>
+  <title>Fireline ${includeRegional ? 'Regional & National' : 'Summary'} Report - ${escapeHTML(regionNameDisplay)}</title>
   <style>
     @page { size: A4 portrait; margin: 10mm; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
@@ -1469,7 +1506,7 @@ function App() {
 </head>
 <body>
   <div class="print-controls">
-    <span style="font-size:11px;font-weight:600;">Print / Save as PDF Ready ${isRegionalReport ? '· Comprehensive Regional Briefing' : ''}</span>
+    <span style="font-size:11px;font-weight:600;">Print / Save as PDF Ready ${includeRegional ? '· Comprehensive Regional Briefing' : ''}</span>
     <button class="print-btn" onclick="window.print()">Print Report / Save PDF</button>
   </div>
 
@@ -1478,7 +1515,7 @@ function App() {
       <div class="logo-badge">F</div>
       <div>
         <h1>FIRELINE · WILDFIRE SUMMARY REPORT</h1>
-        <p>NASA Satellite Fire Observation • ${isRegionalReport ? 'Comprehensive National & Regional Wildfire Intelligence' : 'Country and Year Wildfire Intelligence'}</p>
+        <p>NASA Satellite Fire Observation • ${includeRegional ? 'Comprehensive National & Regional Wildfire Intelligence' : 'Country and Year Wildfire Intelligence'}</p>
       </div>
     </div>
     <div class="header-right">
@@ -1944,7 +1981,7 @@ function App() {
             </div>
 
             <div className="kpi-note">
-              Coordinates: {countryData.center?.[1]}°N, {countryData.center?.[0]}°E
+              Coordinates: {formatCoord(countryData.center?.[1], countryData.center?.[0], 2)}
             </div>
           </div>
         </div>
@@ -2014,10 +2051,10 @@ function App() {
               {selectedMonth !== 'ALL' && <span> (<b>{MONTH_NAMES[Number(selectedMonth) - 1]}</b>)</span>}
             </div>
             <div className="export-btn-group">
-              <button className="export-btn" onClick={handleExportCSV} title="Download CSV of visible fire coordinates">
+              <button className="export-btn" onClick={() => handleExportCSV(false)} title="Download CSV of visible fire coordinates">
                 Download CSV ({visibleHotspots.length.toLocaleString()})
               </button>
-              <button className="export-btn pdf-btn" onClick={handleExportPDF} title="Download 1-page PDF Briefing Report">
+              <button className="export-btn pdf-btn" onClick={() => handleExportPDF(false)} title="Download 1-page PDF Briefing Report">
                 Export PDF Report
               </button>
             </div>
@@ -2755,7 +2792,7 @@ function App() {
                       <div className="compare-metrics">
                         <span>Acquisition Date: <b>{f.date}</b></span>
                         <span>Fire Radiative Power: <b>{f.frp} MW</b></span>
-                        <span>Coordinates: <b>{f.lat.toFixed(4)}°N, {f.lon.toFixed(4)}°E</b></span>
+                        <span>Coordinates: <b>{formatCoord(f.lat, f.lon, 4)}</b></span>
                         <span>Detecting Sensor: <b>{f.sensor}</b></span>
                       </div>
                     </div>
@@ -2784,13 +2821,13 @@ function App() {
                   onClick={() => {
                     const header = ['Location', 'Date', 'FRP_MW', 'Latitude', 'Longitude', 'Sensor'];
                     const rows = pinnedFires.map(f => [
-                      `"${f.locationName || f.country}"`,
+                      f.locationName || f.country,
                       f.date,
                       f.frp,
                       f.lat,
                       f.lon,
                       f.sensor
-                    ]);
+                    ].map(escapeCSVField));
                     const csv = [header.join(','), ...rows.map(r => r.join(','))].join('\n');
                     const blob = new Blob([csv], { type: 'text/csv' });
                     const url = URL.createObjectURL(blob);

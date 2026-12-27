@@ -1,14 +1,25 @@
 {
-  "name": "harmonization_nasa",
+  "name": "fireline",
   "version": "1.0.0",
-  "description": "MODIS and VIIRS harmonized burning activity calendar",
-  "main": "index.js",
+  "description": "Harmonized MODIS and VIIRS global wildfire intelligence platform for NASA FIRMS active-fire observations (2018-2025)",
+  "main": "src/main.jsx",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
+    "preview": "vite preview",
     "pipeline": "python pipeline/harmonize.py"
   },
-  "keywords": [],
+  "keywords": [
+    "nasa-firms",
+    "wildfire",
+    "modis",
+    "viirs",
+    "maplibre-gl",
+    "duckdb",
+    "react",
+    "geospatial",
+    "earth-observation"
+  ],
   "author": "",
   "license": "ISC",
   "type": "commonjs",

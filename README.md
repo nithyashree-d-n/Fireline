@@ -1,93 +1,160 @@
-# Fireline: Global NASA Wildfire Intelligence System
+# Fireline: Global Wildfire Intelligence Platform
 
-Fireline is a satellite observation and wildfire intelligence system developed for the NASA Space Apps Challenge. The platform processes multi-sensor active fire detections from NASA FIRMS (MODIS Terra/Aqua and VIIRS Suomi-NPP / NOAA-20 / NOAA-21), harmonizing raw satellite observations into structured, high-performance spatial analytics covering 200+ countries and global territories across 2018–2025.
+Harmonized multi-sensor satellite fire monitoring and burning activity calendar built for the **2026 NASA Space Apps Challenge** ("Harmonization of MODIS and VIIRS Hot Spots").
+
+Fireline transforms raw NASA FIRMS active-fire detections from **MODIS** (Terra/Aqua, 1 km) and **VIIRS** (Suomi-NPP, NOAA-20, NOAA-21, 375 m) into an interactive, dual-map web platform covering **200 countries/territories**, **887 administrative subdivisions**, and **8 years of observations (2018-2025)**.
+
+---
+
+## Highlights & Numbers
+
+| Metric | Value |
+| --- | --- |
+| Geographic Coverage | 200 countries and territories |
+| Administrative Subdivisions | 887 state, province, and regional boundaries |
+| Time Range | 2018-2025 (8 years, 96 monthly intervals) |
+| Mapped Hotspot Detections | 663,198 active fire points in `public/global_country_analytics.json` |
+| Satellite Instruments | MODIS (Terra, Aqua) and VIIRS (Suomi-NPP, NOAA-20, NOAA-21) |
+| Data Processing | Out-of-core DuckDB streaming pipeline (`pipeline/harmonize.py`) |
+| Frontend Stack | React 19, Vite 8, MapLibre GL 6 |
 
 ---
 
 ## Key Features
 
 - **Decoupled Dual-Map Architecture**:
-  - **Upper National Map**: Dedicated nationwide overview with Year (2018–2025), Month, and Sensor filters.
-  - **Lower Regional Deep-Dive Map**: Independent regional viewport filtered by state/subdivision and custom start/end month-year date ranges.
-- **True Combustion Thermal Color Spectrum**: Thermal dots mapped along physics-based combustion temperatures (pale lemon yellow to amber, orange, vermilion, and deep crimson red for severe wildfires exceeding 100 MW).
-- **In-Depth Analytical Cards**:
-  - **Seasonal Burning Pattern**: Calculates peak fire windows and fire volume concentration across top burning months.
-  - **Multi-Year Trend & Trajectory**: 8-year annual comparison (2018–2025) with dynamic micro-sparklines and year-over-year escalation percentages.
-  - **Thermal Fire Strength**: FRP tier classification (Small & Agricultural Crop Clears, Medium Brushfires, and Large Emergency Wildfires).
-- **Side-by-Side Fire Comparison Tray**: Inspect and compare up to 4 selected fires with exact coordinates, dates, instruments, and radiative power.
+  - **Upper National Map**: Nationwide overview with independent Year (2018-2025), Month, and Sensor (`Both`, `VIIRS`, `MODIS`) filters.
+  - **Lower Regional Deep-Dive Map**: Independent viewport filtered by administrative subdivision (state/province) and custom Start/End month-year spans across 2018-2025 without resetting the national map.
+- **Interactive Burning Activity Calendar**:
+  - Year-by-month thermal heatmap matrix (YlOrRd ramp) where clicking any cell isolates that specific month on the national map.
+- **Combustion Thermal Color Scale**:
+  - Active fire dots scaled by Fire Radiative Power (FRP, in MW): pale lemon yellow (low/smoldering), golden yellow (moderate agricultural clearings), amber orange (brush/woodland burns), vermilion (severe crown fires), and deep crimson (extreme wildfires).
+- **Dynamic Analytical Cards (National and Regional)**:
+  - **Burning Pattern**: Identifies the top 3 peak burning months and calculates their share of total fire volume.
+  - **Year Comparison**: 8-year annual sparkline bars with clickable year filtering and year-over-year change percentage.
+  - **Fire Strength**: Stacked energy spectrum breaking detections into Small & Crop (<25 MW), Medium Brush (25-100 MW), and Large Emergency Wildfires (>100 MW).
+- **Side-by-Side Fire Comparison Drawer**:
+  - Click any fire dot on either map to pin it with reverse-geocoded location name (via OpenStreetMap Nominatim), date, coordinates (N/S, E/W), FRP (MW), and sensor instrument.
+  - Export pinned fires to CSV.
 - **Reporting & Data Export**:
-  - Export filtered national and regional datasets to CSV.
-  - Export Comprehensive Printable Incident Briefings with synchronized satellite map snapshots, key metric cards, operational forestry guidance, and top fire listings.
+  - Export filtered national or regional hotspots to RFC-compliant CSV.
+  - Generate printable 1-page National or 2-section National + Regional PDF Incident Briefings featuring a live WebGL map snapshot (with vector SVG fallback), peak month rankings, annual comparisons, top high-heat fires, and operational guidance.
+- **Responsive Light & Dark Themes**:
+  - Synchronizes UI colors and CartoDB basemaps (`Positron` light / `Dark Matter` dark) with automatic resize handling via `ResizeObserver`.
 
 ---
 
-## Project Structure & Architecture
+## Architecture
 
+```mermaid
+flowchart LR
+  A["NASA FIRMS Bulk CSVs<br/>(MODIS + VIIRS)"] --> B["DuckDB Out-of-Core Pipeline<br/>(pipeline/harmonize.py)"]
+  B --> C["Schema Normalization &<br/>Confidence Filtering"]
+  C --> D["0.05 deg Grid +<br/>Cell-Day Deduplication"]
+  D --> E["Pre-Aggregated JSON<br/>(public/*.json)"]
+  E --> F["React 19 + Vite 8 Client"]
+  F --> G["National MapLibre Map &<br/>Activity Calendar"]
+  F --> H["Regional MapLibre Map &<br/>Custom Range Hub"]
+  F --> I["Comparison Drawer,<br/>CSV & PDF Reports"]
 ```
+
+For full technical details, see [ARCHITECTURE.md](ARCHITECTURE.md).
+
+---
+
+## Project Structure
+
+```text
 Fireline/
 ├── public/
-│   ├── global_country_analytics.json   # Pre-aggregated 8-year global intelligence dataset (200+ countries)
-│   ├── country_subdivisions.json       # Administrative boundaries and bounding boxes
+│   ├── global_country_analytics.json   # Pre-aggregated 8-year dataset (200 countries, 663,198 hotspots)
+│   ├── country_subdivisions.json       # 887 administrative subdivision bounding boxes (201 country keys)
 │   ├── analytics_data.json             # Core aggregated indices
+│   ├── multi_country_fires.json        # Multi-country fire summary dataset
+│   ├── multi_year_analytics.json       # Multi-year analytics summary dataset
 │   └── favicon.svg                     # Application branding icon
 ├── src/
-│   ├── main.jsx                        # Complete React + MapLibre GL UI, analytics engine, and export pipeline
-│   └── style.css                       # Responsive theme styles (Dark / Light mode)
+│   ├── main.jsx                        # React 19 UI, dual MapLibre maps, analytics engine, CSV/PDF export
+│   └── style.css                       # Responsive Light/Dark theme styles and mobile layouts
 ├── pipeline/
-│   └── harmonize.py                    # DuckDB pipeline for ingesting and harmonizing bulk CSV datasets
-├── DATA_PROCESSING.md                  # Comprehensive guide on raw CSV ingestion and data extraction
-├── ARCHITECTURE.md                     # Technical architecture, dual-map decoupling, and export engine
-├── SUBMISSION.md                       # NASA Space Apps submission brief, challenge details, and methodology
-├── MANUAL.md                           # Operational and analytical manual
+│   └── harmonize.py                    # DuckDB streaming pipeline for raw NASA FIRMS CSV archives
+├── resources/
+│   └── challenge_prompt.txt            # NASA Space Apps challenge prompt reference
+├── index.html                          # Application entry HTML
+├── package.json                        # Scripts and dependencies
+├── vite.config.js                      # Vite 8 build configuration
+├── .env.example                        # Optional environment variable template
+├── ARCHITECTURE.md                     # Technical architecture and rendering design
+├── DATA_PROCESSING.md                  # Bulk CSV ingestion, harmonization, and output policy
+├── SUBMISSION.md                       # NASA Space Apps submission brief
+├── MANUAL.md                           # Detailed harmonization method and pipeline manual
 └── README.md                           # Primary repository overview
 ```
-
----
-
-## Data Pipeline: CSV Ingestion & Extraction
-
-Fireline ingests raw bulk CSV archives provided by NASA FIRMS (Fire Information for Resource Management System):
-1. **Bulk Download**: VIIRS (375m) and MODIS (1km) CSV archives covering global fire activity from 2018 through 2025.
-2. **DuckDB Extraction & Filtering**: Multi-gigabyte CSV records are scanned using DuckDB out-of-core streaming without exhausting system memory.
-3. **Aggregation & Normalization**: Detections are assigned to country ISO codes and administrative boundaries, pre-aggregating monthly counts, radiative power distributions, and severe fire coordinates into `global_country_analytics.json`.
-4. Raw multi-gigabyte CSVs are never bundled in git to maintain repository security and performance.
-
-For complete data ingestion commands and extraction details, see [DATA_PROCESSING.md](DATA_PROCESSING.md).
 
 ---
 
 ## Getting Started
 
 ### Prerequisites
-- Node.js (v18+)
-- Python 3.10+ (for data ingestion pipeline)
 
-### Installation & Run
+- **Node.js** 18+ (tested with Node 24)
+- **Python** 3.10+ and **DuckDB** (only required if re-running the data ingestion pipeline)
 
-1. Clone the repository and navigate to Fireline:
+### Run the Web Application
+
+1. Clone the repository:
    ```bash
    git clone https://github.com/nithyashree-d-n/Fireline.git
    cd Fireline
    ```
 
-2. Install frontend dependencies:
+2. Install dependencies:
    ```bash
    npm install
    ```
 
-3. Launch the development server:
+3. Start the local development server:
    ```bash
    npm run dev
    ```
+   Open `http://localhost:5173` in your browser.
 
 4. Build for production:
    ```bash
    npm run build
    ```
 
+5. Preview the production build locally:
+   ```bash
+   npm run preview
+   ```
+
+### Optional: Run the Data Ingestion Pipeline
+
+Place raw NASA FIRMS bulk `.csv` archives in `data/`, install DuckDB, and run:
+
+```bash
+pip install duckdb
+npm run pipeline
+```
+
+For full pipeline options (`--input`, `--output`, `--min-confidence`, `--memory-limit`), see [DATA_PROCESSING.md](DATA_PROCESSING.md) and [MANUAL.md](MANUAL.md).
+
 ---
 
-## Strict Directives & Policies
-- **Strict Zero Emoji Policy**: All documentation, code comments, and user interfaces adhere strictly to plain professional language without emojis.
-- **Coverage**: 2018–2025 across 200+ countries.
-- **Cartography**: Open basemaps powered by MapLibre GL and CartoDB (Dark Matter & Positron).
+## Technology Stack
+
+- **Frontend**: React 19, Vite 8, HTML5 / CSS3 (custom Light & Dark theme variables)
+- **Mapping & Cartography**: MapLibre GL JS 6, CartoDB Positron & Dark Matter vector styles
+- **Geocoding**: OpenStreetMap Nominatim reverse geocoding (client-side with in-memory caching)
+- **Data Engineering**: Python 3.10+, DuckDB (out-of-core SQL processing, Parquet/CSV/JSON export)
+- **Reporting**: Client-side RFC-compliant CSV generator and printable HTML-to-PDF briefing engine with WebGL snapshot capture and SVG fallback
+
+---
+
+## Data Attribution & Policies
+
+- **Data Source**: NASA Earthdata FIRMS (Fire Information for Resource Management System) — MODIS (Terra/Aqua) and VIIRS (Suomi-NPP, NOAA-20, NOAA-21).
+- **Attribution**: Photo credit: The National Commission on Space Activities of Argentina (CONAE) • Data courtesy of NASA FIRMS.
+- **Repository Data Policy**: Raw multi-gigabyte CSV archives, DuckDB databases, and Parquet intermediates are excluded via `.gitignore`.
+- **Note on Scope**: Fireline is an exploratory analysis and visualization tool, not an operational emergency alerting service. Always confirm active incidents with official NASA FIRMS feeds and local fire authorities.

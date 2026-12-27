@@ -10,7 +10,7 @@ Wildfire management agencies, emergency responders, and environmental researcher
 
 Raw satellite fire archives from NASA FIRMS are distributed as massive multi-gigabyte CSV files spanning multiple instruments (MODIS and VIIRS). This volume makes direct exploration by field responders and local decision-makers difficult without specialized GIS infrastructure.
 
-Fireline bridges this gap by harmonizing NASA FIRMS satellite data across 200+ countries and global territories for 2018 through 2025. It packages this intelligence into a responsive dual-map web application with on-the-fly analytics, trend forecasting, side-by-side fire comparison, and one-click printable PDF incident briefings.
+Fireline bridges this gap by harmonizing NASA FIRMS satellite data across 200 countries and territories (887 administrative subdivisions) for 2018 through 2025. It packages this intelligence into a responsive dual-map web application with on-the-fly analytics, trend sparklines, side-by-side fire comparison, and one-click printable PDF incident briefings.
 
 ---
 
@@ -26,7 +26,7 @@ Fireline bridges this gap by harmonizing NASA FIRMS satellite data across 200+ c
 
 ### Technology Stack
 - **Data Engineering**: Python 3.10+, DuckDB (out-of-core streaming CSV ingestion).
-- **Frontend & Visualization**: React 18, Vite, MapLibre GL JS, HTML5 WebGL Canvas.
+- **Frontend & Visualization**: React 19, Vite 8, MapLibre GL JS 6, HTML5 WebGL Canvas.
 - **Cartographic Tiles**: CartoDB Positron & Dark Matter basemaps.
 - **Reporting Engine**: Dynamic HTML5 print/PDF generation with WebGL snapshot rasterization and vector fallback rendering.
 
